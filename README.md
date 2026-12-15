@@ -21,7 +21,7 @@ PPindex/
 ├── llm_tagger.py       # optional model-based comment tagger — OFF unless PULSEPOINT_TAGGER=llm
 ├── deid.py             # the identifying columns dropped from the raw export
 ├── waves.py            # survey rounds: data folder, site list, benchmark wording, round 2 site names
-├── combined_report.py  # combined portfolio card (round 1 + round 2 side by side)
+├── combined_report.py  # combined portfolio card (rounds 1 + 2 pooled: 40 sites, one combined average)
 ├── tools/              # deidentify_raw.py, make_gold_sample.py, eval_tagging.py, refresh_plan_evidence.py
 ├── tests/              # pytest — baseline, de-identification guard, card checks, contrast, rules
 ├── data/
@@ -36,11 +36,13 @@ PPindex/
 │   ├── gold/                  # gold_labels.csv (IDs + labels only) and eval_report.md
 │   ├── action_plans/          # stored Operational Action Plans, one JSON per site
 │   ├── emerging_themes.json   # clusters of Unclassified comments
-│   ├── item_support.csv       # respondent × item Support (0–100, no text) for like-for-like round comparisons
+│   ├── item_support.csv       # respondent × item Support (0–100, no text)
 │   ├── meta.json              # filter option lists, wave, items not asked
-│   └── round2/                # the same files for Round 2 (30 sites), built with --wave round2
+│   ├── round2/                # the same files for Round 2 (30 sites), built with --wave round2
+│   └── combined/              # rounds 1 + 2 pooled scores, intervals and meta (--wave combined)
 ├── docs/CHANGES-2026-11.md    # what the November 2026 review pass changed, with before/after
 ├── docs/ROUND2-2026-11.md     # Round 2: decisions, data findings, results
+├── docs/COMBINED-2026-12.md   # the combined card: rounds 1 + 2 pooled (replaced the side-by-side card)
 └── samples/                   # example site and portfolio cards (HTML + PDF)
 ```
 
@@ -339,13 +341,17 @@ separately; each site's standing is against its own round's average.
 python tools/deidentify_raw.py ~/path/round2_export.xlsx data/round2/raw_deid.xlsx
 python build_data.py --wave round2      # writes data/round2/
 python build_data.py                    # round 1, unchanged
+python build_data.py --wave combined    # rounds 1 + 2 pooled -> data/combined/ (rerun after either round)
 ```
 
 In the app, the sidebar **Survey round** switch selects the round. The Site Reports tab has the
-portfolio card for the selected round and, when both rounds are built, the **combined** card
-(both rounds side by side, compared only on items both rounds asked). Round 2 site cards flag
-sites under 30 responses as "small sample". Round 2 action plans are stored in
-`data/round2/action_plans/`. See `docs/ROUND2-2026-11.md`.
+portfolio card for the selected round and the **combined** card, which pools both rounds into one
+portfolio of 40 sites: one combined average (the 40 sites pooled), each site's standing against it,
+a Round column, and scores on the 28 items both rounds asked (round 2 did not ask two Service Level
+items). A *Preview* switch above the card shows either one. A site's own card still compares it with
+its own round. Round 2 site cards flag sites under 30 responses as "small sample". Round 2 action
+plans are stored in `data/round2/action_plans/`. See `docs/ROUND2-2026-11.md` and
+`docs/COMBINED-2026-12.md`.
 
 ## Privacy and sharing
 

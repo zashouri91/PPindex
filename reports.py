@@ -79,10 +79,45 @@ def make_context(comments_full, resp_scores_full, scores, meta, completers_only,
 
 def load_context(completers_only=True, wave="round1"):
     """Convenience for scripts/tests: load one wave's data folder and build a Ctx."""
+    if wave == "combined":
+        return load_combined_context(completers_only)
     dd = wave_data_dir(wave)
     comments_full, meta, _gaps = load_all(dd)
     resp_scores_full, _emg = load_extra(dd)
     return make_context(comments_full, resp_scores_full, load_scores(dd), meta, completers_only, data_dir=dd)
+
+
+def load_combined_context(completers_only=True):
+    """Rounds 1 + 2 pooled (the combined portfolio card). Scores and intervals come from
+    data/combined/ (`build_data.py --wave combined`); comments and respondent scores are read
+    from each round's own folder — so tagging overrides saved in either round apply here too —
+    restricted to that round's in-scope sites, tagged with their round, and given IDs that
+    stay unique across rounds (waves.ID_OFFSET per source round)."""
+    dd = wave_data_dir("combined")
+    with open(os.path.join(dd, "meta.json")) as f:
+        meta = json.load(f)
+    cparts, rparts, round_index = [], [], {}
+    for i, key in enumerate(waves.COMBINED_FROM):
+        src = wave_data_dir(key)
+        c, m, _gaps = load_all(src)
+        r, _emg = load_extra(src)
+        scope = set(m.get("ten_sites", []))
+        c, r = c[c["site"].isin(scope)].copy(), r[r["site"].isin(scope)].copy()
+        off = i * waves.ID_OFFSET
+        if max(c["comment_id"].max(), r["respondent"].max()) >= waves.ID_OFFSET:
+            raise ValueError(f"{key}: IDs reach waves.ID_OFFSET ({waves.ID_OFFSET:,}); raise it so rounds stay apart")
+        label = waves.WAVES[key]["label"]
+        c["survey_round"], r["survey_round"] = label, label
+        c["comment_id"] = c["comment_id"] + off
+        c["respondent"] = c["respondent"] + off
+        r["respondent"] = r["respondent"] + off
+        cparts.append(c); rparts.append(r)
+        sd = load_scores(src)["comp_dim" if completers_only else "all_dim"]
+        v = pd.to_numeric(sd.loc[sd["dimension"] == "OVERALL (equal)", "composite"], errors="coerce")
+        round_index[label] = round(float(v.iloc[0]), 1) if len(v) else np.nan
+    meta = {**meta, "round_index": round_index}   # each round's own average, for the card's note
+    return make_context(pd.concat(cparts, ignore_index=True), pd.concat(rparts, ignore_index=True),
+                        load_scores(dd), meta, completers_only, data_dir=dd)
 
 # ---------------------------------------------------------------------------
 # Palette
@@ -593,6 +628,18 @@ def is_round1(ctx):
     return wave_info(ctx)["key"] == "round1"
 
 
+def is_combined(ctx):
+    """Rounds 1 + 2 pooled (the combined portfolio card)."""
+    return wave_info(ctx)["key"] == "combined"
+
+
+def combined_rounds_phrase(ctx):
+    """'10 from Round 1, 30 from Round 2' — how the combined sites split by round."""
+    sr = (ctx.meta or {}).get("site_round") or {}
+    labels = list(dict.fromkeys(sr.values()))
+    return ", ".join(f"{sum(1 for v in sr.values() if v == lab)} from {lab}" for lab in labels)
+
+
 def bench_short(ctx):
     """Short benchmark name used beside numbers: 'company' / 'round 2 avg'."""
     w = wave_info(ctx)
@@ -612,6 +659,8 @@ def bench_the(ctx):
 
 def not_asked_note(ctx):
     """Round 2 left two Service Level items unasked — say so wherever its scores print."""
+    if ctx is not None and is_combined(ctx):
+        return shared_items_note(ctx)
     na = ((ctx.meta or {}).get("items_not_asked") or []) if ctx is not None else []
     if not na:
         return ""
@@ -620,10 +669,31 @@ def not_asked_note(ctx):
             f"asked, so they are not directly comparable with other rounds.")
 
 
+def shared_items_note(ctx):
+    """Combined card: items one round did not ask are left out for every site."""
+    ns = (ctx.meta or {}).get("items_not_shared") or []
+    if not ns:
+        return ""
+    names = " or ".join(f"“{_html.escape(i['item'])}”" for i in ns)
+    dims = sorted({i["dimension"] for i in ns}, key=lambda d: DIM_ORDER.get(d, 9))
+    n_items = len(ctx.scores) if ctx.scores is not None else 0
+    asked = sorted({lab for i in ns for lab in i.get("asked_in", [])})
+    missing = [lab for lab in (ctx.meta or {}).get("combined_from", []) if lab not in asked]
+    who = " and ".join(missing) or "One round"
+    return (f" {who} did not ask {names} ({_html.escape(', '.join(dims))}), so this card scores all "
+            f"{len((ctx.meta or {}).get('ten_sites', []))} sites on the {n_items} items both rounds asked; a "
+            f"{' and '.join(asked) or 'Round 1'} site's {_html.escape(', '.join(dims))} and Index can therefore "
+            f"differ slightly from its own card.")
+
+
 def company_def(ctx=None):
     w = wave_info(ctx)
     if w["key"] == "round1":
         return COMPANY_DEF
+    if w["key"] == "combined":
+        return (f"“Combined average” means the {w['scope_phrase']} pooled "
+                f"({combined_rounds_phrase(ctx)}), in the selected population "
+                f"(completed responses or all responses).")
     return (f"“{w['label']} average” means the {w['scope_phrase']} pooled, in the selected population "
             f"(completed responses or all responses). {w['label']} sites are compared only with each other.")
 
@@ -1770,6 +1840,10 @@ PORTFOLIO_CSS = """
  .lown{font-size:11px;color:var(--ink-2);font-weight:400}
  @media print{ table.qgrid{font-size:9px} table.qgrid td.qg-q{min-width:0} tr.qg-dim td{font-size:9.5px} }
 """
+# Combined card only (appended so the round 1 / round 2 cards keep their stylesheet byte for byte)
+COMBINED_CSS = """
+ .rtag{font-size:11px;font-weight:700;padding:1px 6px;border-radius:8px;border:1px solid var(--rule);white-space:nowrap}
+"""
 
 
 def _sent_txt(v):
@@ -1787,11 +1861,16 @@ def build_portfolio_report(ctx, data=None):
     rng = f"{min(ivals):.0f}–{max(ivals):.0f}" if ivals else "—"
     W = wave_info(ctx)
     r1 = W["key"] == "round1"
+    cmb = W["key"] == "combined"          # rounds 1 + 2 pooled: one benchmark, a Round column
     low_n = W.get("low_n", 30)
     title = "10 PulsePoints" if r1 else f"{W['label']} PulsePoints"
+    heading = "PulsePoints — Combined Portfolio Report Card" if cmb else f"{title} — Portfolio Report Card"
+    site_round = (ctx.meta or {}).get("site_round") or {}
     def _lown(site):
         n = dd.get("n_by_site", {}).get(site)
         return (f" <span class='lown'>(small sample, n={n})</span>" if (not r1 and n is not None and n < low_n) else "")
+    def _rcell(site):
+        return f"<td><span class='rtag'>{esc(site_round.get(site, ''))}</span></td>" if cmb else ""
     header = (f"<div class='hdr keep'><div class='badge'>{cx:.0f}</div><div>"
               f"<div class='t'>{'Company' if r1 else esc(W['label'])} Overall PulsePoint Experience Index: {fmt_margin(cx, dd.get('comp_margin'))} (0–100)</div>"
               f"<div class='s'>Sites range {rng} · {dd['n_participants']:,} respondents · {dd['n_comments']:,} comments "
@@ -1800,7 +1879,7 @@ def build_portfolio_report(ctx, data=None):
               f"<span class='sent-neu'>{dd['neu']:.0f}% neutral / mixed</span> · "
               f"<span class='sent-neg'>{dd['neg']:.0f}% negative</span></div></div></div>")
     lead = "".join(
-        f"<tr><td>{esc(b['site'])}{_lown(b['site'])}</td><td class='num'><b>{fmt_margin(b['index'], b.get('margin'))}</b></td>"
+        f"<tr><td>{esc(b['site'])}{_lown(b['site'])}</td>{_rcell(b['site'])}<td class='num'><b>{fmt_margin(b['index'], b.get('margin'))}</b></td>"
         f"<td class='stand'>{esc(STANDING_SHORT.get(b.get('standing'), ''))}</td>"
         f"<td class='num'>{_sent_txt(dd['sent_by_site'].get(b['site'], np.nan))}</td></tr>"
         for b in board)
@@ -1846,17 +1925,40 @@ def build_portfolio_report(ctx, data=None):
         dcols += (f"<div><table class='compact'><thead><tr><th>{esc(label)}</th><th class='num'>#</th>"
                   f"<th class='num'>%</th></tr></thead>{rows}</table></div>")
     qgrid_html = _portfolio_qgrid(ctx, [b["site"] for b in board])
-    css = design.stylesheet(PORTFOLIO_CSS)
+    css = design.stylesheet(PORTFOLIO_CSS + (COMBINED_CSS if cmb else ""))
+    rounds = (ctx.meta or {}).get("combined_from") or []
+    if cmb:
+        sub = (f"{esc(' and '.join(rounds))} pooled · {dd['n_sites']} sites ({esc(combined_rounds_phrase(ctx))})")
+        ri = {k: v for k, v in ((ctx.meta or {}).get("round_index") or {}).items() if pd.notna(v)}
+        hi_r = max(ri, key=ri.get) if len(ri) == 2 else None
+        lo_r = min(ri, key=ri.get) if len(ri) == 2 else None
+        own = " and ".join(f"{esc(k)}'s {v:.1f}" for k, v in ri.items())
+        rounds_note = (f" The two rounds surveyed <b>different sites</b>, possibly at different times. Each round's own "
+                       f"average differs ({own}), so a {esc(hi_r)} site is more likely to sit above the combined average "
+                       f"and a {esc(lo_r)} site below it; read each standing alongside the site's round. A site's own "
+                       f"card still compares it with its own round." if hi_r and hi_r != lo_r else
+                       " The two rounds surveyed <b>different sites</b>, possibly at different times.")
+    else:
+        sub = ('Company-wide brief across the ' + str(dd['n_sites']) + ' in-scope sites' if r1 else
+               esc(W['label']) + ' brief across the ' + str(dd['n_sites']) + ' ' + esc(W['label'].lower()) + ' sites')
+        rounds_note = ""
+    round_th = "<th>Round</th>" if cmb else ""
+    src = (f"PulsePoint survey exports ({esc(' and '.join(rounds))})" if cmb else
+           f"PulsePoint survey export{'' if r1 else ' (' + esc(W['label']) + ')'}")
+    cmb_foot = (" Q19's header text differs between the two exports; it is treated as the same question (owner's "
+                "decision)." if cmb else "")
+    cmb_theme_note = (" The keyword taxonomy was tuned on Round 1 comments; its precision on Round 2 has not been "
+                      "checked." if cmb else "")
     return f"""<!doctype html><html lang="en"><head><meta charset="utf-8">
-<title>{esc(title)} — Portfolio Report Card</title>
+<title>{esc(heading)}</title>
 <style>{css}</style></head><body>
-<h1>{esc(title)} — Portfolio Report Card</h1>
-<div class="sub">{'Company-wide brief across the ' + str(dd['n_sites']) + ' in-scope sites' if r1 else esc(W['label']) + ' brief across the ' + str(dd['n_sites']) + ' ' + esc(W['label'].lower()) + ' sites'} · {esc(pop)}</div>
+<h1>{esc(heading)}</h1>
+<div class="sub">{sub} · {esc(pop)}</div>
 {header}
 <h2>Index Score by site</h2>
-<table><thead><tr><th>Site</th><th class='num'>Index ± 95% margin</th><th>Standing</th><th class='num'>Associate sentiment (1–5)</th></tr></thead>{lead}</table>
+<table><thead><tr><th>Site</th>{round_th}<th class='num'>Index ± 95% margin</th><th>Standing</th><th class='num'>Associate sentiment (1–5)</th></tr></thead>{lead}</table>
 <p class="note">Sites are alphabetical — no ranking. Standing: Above / Below when the {W['bench_noun']} Index ({cx:.1f}) lies
-outside the site's 95% interval (resampling respondents within the site); otherwise In line. {company_def(ctx)}{'' if r1 else f' Sites with fewer than {low_n} responses are marked “small sample”: their margins are wide and their standings rarely move off In line.'}</p>
+outside the site's 95% interval (resampling respondents within the site); otherwise In line. {company_def(ctx)}{rounds_note}{'' if r1 else f' Sites with fewer than {low_n} responses are marked “small sample”: their margins are wide and their standings rarely move off In line.'}</p>
 {bars}
 <h2>Dimension Scores by site</h2>
 <table><thead><tr><th>Site</th>{''.join(f"<th class='num'>{esc(d)}</th>" for d in dims)}</tr></thead>{hm_rows}</table>
@@ -1873,13 +1975,13 @@ colour scale; (Above) / (Below) mark scores outside the {W['bench_noun']} value 
 <table><thead><tr><th>Site</th>{th_head}</tr></thead>{th_hm}</table>
 <p class="note">People are counted once per theme (one person can answer five open questions); comment counts are
 secondary. Themes come from a keyword taxonomy ({N_THEMES} themes across {N_CATEGORIES} categories); generic praise /
-dissatisfaction buckets are excluded.</p>
+dissatisfaction buckets are excluded.{cmb_theme_note}</p>
 <h2>Respondent profile</h2><div class="demo">{dcols}</div>
 <p class="note">{dt:,} respondents; counts under {SMALL_COUNT} print as “&lt;{SMALL_COUNT}” with the percentage blank.</p>
 {qgrid_html}
-<div class="foot"><b>Data source &amp; method.</b> PulsePoint survey export{'' if r1 else ' (' + esc(W['label']) + ')'} · {esc(pop)} · {esc(W['scope_phrase'])}.
+<div class="foot"><b>Data source &amp; method.</b> {src} · {esc(pop)} · {esc(W['scope_phrase'])}.
 The Index Score is the unweighted average of the four Dimension Scores (0–100) — the same calculation as the Tableau deck.
-± is the 95% margin from resampling respondents. Friction and status per the official Tableau spec. {company_def(ctx)}{not_asked_note(ctx)}
+± is the 95% margin from resampling respondents. Friction and status per the official Tableau spec. {company_def(ctx)}{not_asked_note(ctx)}{cmb_foot}
 {tagging_accuracy_note()}</div>
 </body></html>"""
 

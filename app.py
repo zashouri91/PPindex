@@ -37,11 +37,12 @@ load_scores = st.cache_data(R.load_scores)
 load_extra = st.cache_data(R.load_extra)
 
 # --- Survey round: each round is built into its own data folder (waves.py) -----
-_WAVES_BUILT = [k for k, w in waves.WAVES.items() if os.path.exists(os.path.join(w["data_dir"], "meta.json"))]
+_WAVES_BUILT = waves.selectable_waves()      # survey rounds only; "combined" feeds the combined card
 WAVE = st.sidebar.radio("Survey round", _WAVES_BUILT, format_func=lambda k: waves.WAVES[k]["label"],
                         horizontal=True, key="wave",
                         help="Round 2 surveyed different sites; each round is benchmarked against its own sites. "
-                             "The combined portfolio card (Site Reports tab) shows both side by side.") \
+                             "The combined portfolio card (Site Reports tab) pools both rounds into one "
+                             "portfolio with one combined average.") \
     if len(_WAVES_BUILT) > 1 else "round1"
 DATA_DIR = R.wave_data_dir(WAVE)
 OVERRIDES = os.path.join(DATA_DIR, "overrides.csv")
@@ -650,17 +651,21 @@ with tab_report:
                              use_container_width=True)
     _safe_pdf_button(_pcol[1], "⬇️ Portfolio PDF", lambda: build_portfolio_pdf(completers_only, WAVE),
                      f"{_pfx}.pdf", key="pf_pdf")
-    if len(_WAVES_BUILT) > 1:
+    _show = pf_html
+    if C.is_built():
         @st.cache_data(show_spinner=False)
         def _combined_html(completers_flag):
-            _c1 = R.load_context(completers_flag, "round1"); _c2 = R.load_context(completers_flag, "round2")
-            return C.build_combined_portfolio(_c1, _c2)
+            return C.build_combined_portfolio(C.load_context(completers_flag))
         _cmb = _combined_html(completers_only)
         _pcol[2].download_button("⬇️ Combined (R1 + R2) HTML", _cmb, "pulsepoint_portfolio_combined.html",
                                  "text/html", use_container_width=True)
         _safe_pdf_button(_pcol[3], "⬇️ Combined PDF", lambda: R.html_to_pdf(_combined_html(completers_only)),
                          "pulsepoint_portfolio_combined.pdf", key="cmb_pdf")
-    components.html(pf_html, height=780, scrolling=True)
+        _pv = st.radio("Preview", [f"{_WL} card", "Combined card (Round 1 + Round 2 pooled)"],
+                       horizontal=True, key="pf_preview", label_visibility="collapsed")
+        if _pv.startswith("Combined"):
+            _show = _cmb
+    components.html(_show, height=780, scrolling=True)
     st.divider()
 
     st.subheader("Site one-pagers")

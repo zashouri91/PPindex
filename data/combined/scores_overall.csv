@@ -1,0 +1,29 @@
+dimension,item,n,mean_importance,mean_support,importance_100,support_100,composite,friction,friction_pct,ryg,gap,gap_se,gap_lo,gap_hi,support_se
+Work Activity,Focused individual work that requires concentration and minimal interruption,5216,4.225,3.208,80.6,55.2,55.2,31.3,58.0,Under Supported,-1.017,0.0228,-1.061,-0.972,0.0173
+Work Activity,Tasks requiring discretion,5216,3.801,3.219,70.0,55.5,55.5,24.8,47.0,Under Supported,-0.582,0.0241,-0.629,-0.535,0.017
+Work Activity,Planned in-person meetings at a PulsePoint,5216,1.945,3.606,23.6,65.2,65.2,1.3,4.0,Over Supported,1.661,0.019,1.624,1.698,0.0174
+Work Activity,Informal or spontaneous collaboration with colleagues,5216,2.513,3.339,37.8,58.5,58.5,6.4,15.0,Target,0.826,0.0212,0.785,0.868,0.0179
+Work Activity,Working with others on shared tasks or problem-solving,5216,2.839,3.297,46.0,57.4,57.4,10.2,23.0,Target,0.459,0.0225,0.414,0.503,0.0178
+Work Activity,Virtual collaboration with remote or hybrid colleagues,5216,4.012,3.544,75.3,63.6,63.6,21.2,42.0,Under Supported,-0.468,0.0225,-0.512,-0.424,0.0172
+Work Activity,"Learning, training, or skill development",5216,3.211,3.364,55.3,59.1,59.1,11.8,27.0,Target,0.153,0.0207,0.113,0.194,0.0171
+Physical Feature,Availability of spaces that support focused work,5216,4.242,3.307,81.0,57.7,57.7,28.4,53.0,Under Supported,-0.935,0.0217,-0.977,-0.892,0.0164
+Physical Feature,Availability of spaces that support discretion,5216,4.032,3.207,75.8,55.2,55.2,28.1,51.0,Under Supported,-0.825,0.0235,-0.871,-0.779,0.0164
+Physical Feature,Availability of meeting and collaboration spaces (individual and group),5216,3.034,3.629,50.9,65.7,65.7,7.8,19.0,Target,0.595,0.0203,0.555,0.635,0.0128
+Physical Feature,"Availability of community spaces (i.e. gathering, event spaces, café)",5216,2.561,3.763,39.0,69.1,69.1,2.9,7.0,Target,1.201,0.0179,1.166,1.237,0.0123
+Physical Feature,Furniture comfort and ergonomics (including adjustability of chair and workstation),5216,3.866,3.666,71.6,66.7,66.7,14.8,35.0,Under Supported,-0.2,0.0191,-0.237,-0.162,0.0133
+Physical Feature,"Availability of spaces that support personal wellbeing or restoration (quiet space, wellness rooms, walking treadmills, etc.)",5216,3.095,3.481,52.4,62.0,62.0,10.5,23.0,Target,0.386,0.0212,0.344,0.428,0.0136
+Physical Feature,Lighting comfort (natural and artificial),5216,3.757,3.676,68.9,66.9,66.9,12.9,31.0,Under Supported,-0.081,0.0189,-0.118,-0.044,0.0132
+Physical Feature,Thermal / temperature comfort,5216,3.959,3.35,74.0,58.8,58.8,22.4,46.0,Under Supported,-0.609,0.0211,-0.65,-0.567,0.015
+Physical Feature,Ease of navigating and finding spaces (directions and signage),5216,3.468,3.752,61.7,68.8,68.8,8.7,22.0,Target,0.284,0.0183,0.248,0.32,0.0121
+Service Level,Entry and reception,5216,2.784,4.149,44.6,78.7,78.7,1.8,5.0,Target,1.366,0.0177,1.331,1.4,0.0112
+Service Level,Availability of on-site food and beverage options,5216,3.181,3.242,54.5,56.1,56.1,16.2,31.0,Target,0.061,0.0241,0.014,0.108,0.016
+Service Level,"Access to workplace support services that support daily needs (e.g., office supplies, printing, mail)",5216,2.925,3.613,48.1,65.3,65.3,6.1,15.0,Target,0.688,0.0186,0.652,0.725,0.0127
+Service Level,Cleanliness and upkeep of PulsePoint,5216,4.09,4.069,77.3,76.7,76.7,10.6,26.0,Target,-0.022,0.017,-0.055,0.012,0.0127
+Service Level,"Reliability of building operations (e.g., elevators, restrooms, etc.)",5216,4.183,4.089,79.6,77.2,77.2,10.0,27.0,Under Supported,-0.094,0.0151,-0.123,-0.064,0.0119
+Service Level,"Communication about workplace updates, changes, or disruptions",5216,3.884,3.997,72.1,74.9,74.9,7.7,22.0,Target,0.113,0.0148,0.084,0.142,0.0111
+Digital & Tech,"I can connect and start working at a PulsePoint without unnecessary technical friction (WiFi, power or cabling, monitors or peripherals, log-in/system access)",5216,,3.783,,69.6,69.6,30.4,73.0,,,,,,0.0148
+Digital & Tech,Video conferencing and meeting room technology reliably support in-person and virtual meetings,5216,,3.638,,66.0,66.0,34.0,82.0,,,,,,0.0123
+Digital & Tech,"Workplace-provided hardware (e.g., monitors, keyboards, mice, power) is readily available and works as expected",5216,,3.726,,68.1,68.1,31.9,78.0,,,,,,0.014
+Digital & Tech,"Digital collaboration tools (e.g., Microsoft tools) support effective work with remote or hybrid colleagues",5216,,4.008,,75.2,75.2,24.8,73.0,,,,,,0.011
+Digital & Tech,Technical issues that affect my ability to work are resolved in a timely manner,5216,,3.653,,66.3,66.3,33.7,82.0,,,,,,0.0129
+Digital & Tech,Reservation tools are easy to use,5216,,3.999,,75.0,75.0,25.0,71.0,,,,,,0.012
