@@ -7,9 +7,11 @@ Reads the raw survey export, produces:
   data/gap_by_site.csv     - same, broken out by site
   data/meta.json           - filter option lists + counts
 
-Run:  python build_data.py [raw_xlsx_path] [--wave round1|round2]
+Run:  python build_data.py [raw_xlsx_path] [--wave round1|round2|combined]
       Round 1 (default) reads data/raw_deid.xlsx and writes to data/.
       Round 2 reads data/round2/raw_deid.xlsx and writes to data/round2/ (see waves.py).
+      Combined reads both rounds' raw_deid.xlsx and writes only the pooled scores,
+      intervals and meta.json to data/combined/ (comments come from each round's build).
 
 Identifying columns (network-ID contact question, IP, location, browser, OS,
 response date, referring sites) are dropped on load whatever file is given —
@@ -22,7 +24,7 @@ from taxonomy import tag_themes, is_junk, CATEGORIES, THEMES, THEME_TO_CATEGORY
 from sentiment import score_sentiment  # domain-tuned ensemble (VADER + facilities lexicon)
 from deid import drop_pii_columns
 
-from waves import WAVES, wave_meta, normalise_round2_site
+from waves import WAVES, wave_meta, normalise_round2_site, COMBINED_FROM
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 _args = [a for a in sys.argv[1:]]
@@ -39,7 +41,52 @@ RAW = _args[0] if _args else WAVES[WAVE]["raw"]
 # ---------------------------------------------------------------------------
 # 1. Load (identifying columns are never carried past this point)
 # ---------------------------------------------------------------------------
-df = drop_pii_columns(pd.read_excel(RAW, sheet_name=0))
+SITE_Q = "1. Please Select your home PulsePoint"
+COMBINED_SCOPE = {}   # combined wave: source round -> its in-scope sites, in that round's build order
+
+def _qnum(col):
+    """Leading question number of an export header ('19. 14.', '7.3.'), or None."""
+    m = re.match(r"^\s*(\d+\.(?:\s*\d+\.)*)", str(col))
+    return re.sub(r"\s+", " ", m.group(1)) if m else None
+
+def _load_combined():
+    """Rounds 1 + 2 pooled for the combined portfolio card. Each source round keeps only its
+    own in-scope respondents (round 1's few respondents at sites that were in scope only in
+    round 2 stay out), round 2's address-style site names are shortened, and round 2's headers
+    are matched to round 1's by question number — only Q19's wording differs, and the owner
+    treats it as the same question."""
+    parts, base = [], None
+    for key in COMBINED_FROM:
+        d = drop_pii_columns(pd.read_excel(WAVES[key]["raw"], sheet_name=0))
+        site = next(c for c in d.columns if str(c).strip().startswith(SITE_Q))
+        if key == "round2":
+            d[site] = d[site].map(normalise_round2_site)
+        scope = WAVES[key]["sites"] or sorted(str(x) for x in d[site].dropna().unique())
+        COMBINED_SCOPE[key] = list(scope)
+        d = d[d[site].isin(scope)].copy()
+        if base is None:
+            base = list(d.columns)
+        else:
+            gone = [b for b in base if b not in d.columns]
+            ren = {}
+            for c in d.columns:
+                if c not in base:
+                    match = [b for b in gone if _qnum(b) is not None and _qnum(b) == _qnum(c)]
+                    if len(match) == 1:
+                        ren[c] = match[0]
+            d = d.rename(columns=ren)
+            extra = [c for c in d.columns if c not in base]
+            if extra:
+                sys.exit(f"[combined] {key} columns with no match in {COMBINED_FROM[0]}: {extra}")
+        d["_round"] = key
+        parts.append(d)
+    seen = [s for v in COMBINED_SCOPE.values() for s in v]
+    twice = sorted({s for s in seen if seen.count(s) > 1})
+    if twice:   # a site surveyed in two rounds would need a decision on how to pool it
+        sys.exit(f"[combined] sites in scope in more than one round: {twice}")
+    return pd.concat(parts, ignore_index=True)[base + ["_round"]]
+
+df = _load_combined() if WAVE == "combined" else drop_pii_columns(pd.read_excel(RAW, sheet_name=0))
 cols = list(df.columns)
 
 def find(prefix):
@@ -145,12 +192,13 @@ def compute_gaps(sub):
     return gdf, gsdf
 
 # Default population = completers (Reached end == 1); "_all" = everyone
-gap_df, gap_site_df = compute_gaps(df[df["_reached"] == 1])
-gap_all_df, gap_site_all_df = compute_gaps(df)
-gap_df.to_csv(os.path.join(DATA, "gap_overall.csv"), index=False)
-gap_site_df.to_csv(os.path.join(DATA, "gap_by_site.csv"), index=False)
-gap_all_df.to_csv(os.path.join(DATA, "gap_overall_all.csv"), index=False)
-gap_site_all_df.to_csv(os.path.join(DATA, "gap_by_site_all.csv"), index=False)
+if WAVE != "combined":   # the combined wave feeds the portfolio card only, which does not use these
+    gap_df, gap_site_df = compute_gaps(df[df["_reached"] == 1])
+    gap_all_df, gap_site_all_df = compute_gaps(df)
+    gap_df.to_csv(os.path.join(DATA, "gap_overall.csv"), index=False)
+    gap_site_df.to_csv(os.path.join(DATA, "gap_by_site.csv"), index=False)
+    gap_all_df.to_csv(os.path.join(DATA, "gap_overall_all.csv"), index=False)
+    gap_site_all_df.to_csv(os.path.join(DATA, "gap_by_site_all.csv"), index=False)
 
 # ===========================================================================
 # 2b. OFFICIAL Tableau-spec scores: Friction, Composite, RYG, Quadrant, weights
@@ -158,7 +206,10 @@ gap_site_all_df.to_csv(os.path.join(DATA, "gap_by_site_all.csv"), index=False)
 # ===========================================================================
 AGREEMENT = {"Strongly Disagree":1, "Disagree":2, "Neutral":3, "Agree":4, "Strongly Agree":5}
 # In-scope sites for this wave (name kept for history: round 1 has ten).
-TEN_SITES = WAVES[WAVE]["sites"] or sorted(str(x) for x in df[site_col].dropna().unique())
+if WAVE == "combined":
+    TEN_SITES = [s for k in COMBINED_FROM for s in COMBINED_SCOPE[k]]
+else:
+    TEN_SITES = WAVES[WAVE]["sites"] or sorted(str(x) for x in df[site_col].dropna().unique())
 WAVE_META = wave_meta(WAVE, TEN_SITES)
 # dimension: (importance_block|None, delivery_block, delivery_map, dimension_name, n_items)
 DIMENSIONS = [
@@ -168,6 +219,22 @@ DIMENSIONS = [
     (None,           block("18", 6), AGREEMENT,    "Digital & Tech",  6),
 ]
 DIM_WEIGHTS = {"Work Activity": 35, "Service Level": 25, "Physical Feature": 20, "Digital & Tech": 20}
+
+# Combined: every site is scored on the items BOTH rounds asked (round 2 did not ask two
+# Service Level items), so all 40 sites are measured the same way. An item that a source
+# round never answered is blanked for everyone; official_scores then leaves it out exactly
+# as it leaves out an unasked item in a single round.
+ITEMS_NOT_SHARED = []
+if WAVE == "combined":
+    for _imp, _del, _map, _dim, _n in DIMENSIONS:
+        for _i, (_col, _item) in enumerate(_del):
+            _asked = {k: bool(to_num(df.loc[df["_round"] == k, _col], _map).notna().any()) for k in COMBINED_FROM}
+            if not all(_asked.values()):
+                df[_col] = np.nan
+                if _imp is not None:
+                    df[_imp[_i][0]] = np.nan
+                ITEMS_NOT_SHARED.append({"dimension": _dim, "item": _item,
+                                         "asked_in": [WAVES[k]["label"] for k, v in _asked.items() if v]})
 
 def ryg_class(support_minus_importance):
     v = support_minus_importance
@@ -329,19 +396,24 @@ def _interval_rows(label, boot, point):
     return rows
 
 def site_intervals(sub):
-    rng = np.random.default_rng(BOOT_SEED)
     rows, comp_w, comp_S = [], [], []
-    for site in TEN_SITES:
-        g = sub[sub[site_col] == site]
-        if not len(g):
-            continue
-        S, dims = _support_matrix(g)
-        n = len(g)
-        W = rng.multinomial(n, np.full(n, 1.0 / n), size=BOOT_N).astype(float)
-        point = {k: float(v[0]) for k, v in _scores_from_weights(np.ones((1, n)), S, dims, False).items()}
-        point["_n"] = n
-        rows += _interval_rows(site, _scores_from_weights(W, S, dims, False), point)
-        comp_w.append(W); comp_S.append(S)
+    # One bootstrap stream per round, seeded and ordered as that round's own build. The
+    # combined wave runs one per source round, so every site is resampled exactly as on its
+    # own round's card (a round 1 site then scores the shared items only).
+    streams = [COMBINED_SCOPE[k] for k in COMBINED_FROM] if WAVE == "combined" else [TEN_SITES]
+    for order in streams:
+        rng = np.random.default_rng(BOOT_SEED)
+        for site in order:
+            g = sub[sub[site_col] == site]
+            if not len(g):
+                continue
+            S, dims = _support_matrix(g)
+            n = len(g)
+            W = rng.multinomial(n, np.full(n, 1.0 / n), size=BOOT_N).astype(float)
+            point = {k: float(v[0]) for k, v in _scores_from_weights(np.ones((1, n)), S, dims, False).items()}
+            point["_n"] = n
+            rows += _interval_rows(site, _scores_from_weights(W, S, dims, False), point)
+            comp_w.append(W); comp_S.append(S)
     # company: stratified (resample within each site), pooled like scores_dimension.csv
     W, S = np.hstack(comp_w), np.vstack(comp_S)
     point = {k: float(v[0]) for k, v in _scores_from_weights(np.ones((1, S.shape[0])), S, dims, True).items()}
@@ -362,6 +434,38 @@ sc_dim.to_csv(os.path.join(DATA, "scores_dimension.csv"), index=False)
 sa_item.to_csv(os.path.join(DATA, "scores_overall_all.csv"), index=False)
 sa_site.to_csv(os.path.join(DATA, "scores_by_site_all.csv"), index=False)
 sa_dim.to_csv(os.path.join(DATA, "scores_dimension_all.csv"), index=False)
+
+if WAVE == "combined":
+    # The combined wave stops here. Its comments and respondent scores are read from each
+    # round's own build (reports.load_combined_context), so tagging overrides made in either
+    # round reach the combined card and no comment text is stored twice.
+    meta = {
+        "n_responses": int(len(df)),                       # in-scope respondents of both rounds
+        "n_completers": int((df["_reached"] == 1).sum()),
+        "n_by_round": {WAVES[k]["label"]: {"responses": int((df["_round"] == k).sum()),
+                                           "completers": int(((df["_round"] == k) & (df["_reached"] == 1)).sum()),
+                                           "sites": len(COMBINED_SCOPE[k])} for k in COMBINED_FROM},
+        "sites": TEN_SITES,
+        "ten_sites": TEN_SITES,
+        "site_round": {s: WAVES[k]["label"] for k in COMBINED_FROM for s in COMBINED_SCOPE[k]},
+        "combined_from": [WAVES[k]["label"] for k in COMBINED_FROM],
+        "categories": CATEGORIES + ["Uncategorized"],
+        "themes": list(THEMES.keys()) + ["Unclassified"],
+        "theme_to_category": {**THEME_TO_CATEGORY, "Unclassified": "Uncategorized"},
+        "wave": WAVE_META,
+        "items_not_asked": [],
+        "items_not_shared": ITEMS_NOT_SHARED,
+        "dim_weights": DIM_WEIGHTS,
+    }
+    with open(os.path.join(DATA, "meta.json"), "w") as f:
+        json.dump(meta, f, indent=2)
+    print("=== COMBINED BUILD COMPLETE ===")
+    for lab, v in meta["n_by_round"].items():
+        print(f"{lab}: {v['sites']} sites · {v['responses']} respondents ({v['completers']} completed)")
+    print(f"Items scored: {len(sc_item)} (left out, not asked in every round: "
+          f"{[i['item'] for i in ITEMS_NOT_SHARED]})")
+    print(sc_dim.to_string(index=False))
+    sys.exit(0)
 
 # Items with no Support answers at all in this wave (not asked) — named on the cards.
 ITEMS_NOT_ASKED = [{"dimension": dim, "item": item}
