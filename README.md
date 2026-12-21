@@ -22,6 +22,8 @@ PPindex/
 ├── deid.py             # the identifying columns dropped from the raw export
 ├── waves.py            # survey rounds: data folder, site list, benchmark wording, round 2 site names
 ├── combined_report.py  # combined portfolio card (rounds 1 + 2 pooled: 40 sites, one combined average)
+├── safety_report.py    # Safety & Security card (all 40 sites, both rounds)
+├── safety.py           # the safety & security comment lens used by that card (topics, tone, quote rules)
 ├── tools/              # deidentify_raw.py, make_gold_sample.py, eval_tagging.py, refresh_plan_evidence.py
 ├── tests/              # pytest — baseline, de-identification guard, card checks, contrast, rules
 ├── data/
@@ -43,6 +45,7 @@ PPindex/
 ├── docs/CHANGES-2026-11.md    # what the November 2026 review pass changed, with before/after
 ├── docs/ROUND2-2026-11.md     # Round 2: decisions, data findings, results
 ├── docs/COMBINED-2026-12.md   # the combined card: rounds 1 + 2 pooled (replaced the side-by-side card)
+├── docs/SAFETY-2026-12.md     # the Safety & Security card: decisions, method, results
 └── samples/                   # example site and portfolio cards (HTML + PDF)
 ```
 
@@ -352,6 +355,23 @@ items). A *Preview* switch above the card shows either one. A site's own card st
 its own round. Round 2 site cards flag sites under 30 responses as "small sample". Round 2 action
 plans are stored in `data/round2/action_plans/`. See `docs/ROUND2-2026-11.md` and
 `docs/COMBINED-2026-12.md`.
+
+## Safety & Security card
+
+The Site Reports tab also has a **Safety & Security** card for all 40 sites across both rounds
+(HTML, PDF and a Preview option), built on the combined data. It brings together:
+
+- Q12, "I feel comfortable and safe while working at the PulsePoint", by site, with its standing
+  against the combined average.
+- The three related Service Level items: entry and reception, building operations, and cleanliness.
+- Comments read through a separate safety & security lens (`safety.py`) in four topics: personal
+  safety & crime, security staff & access, building & emergency safety, and health & hygiene risks.
+  For each topic it counts people raising a concern or speaking positively, by site, and flags
+  sites to look at.
+- Short quotes labelled with the site and round only. Quotes that name a person or describe an
+  incident are left out.
+
+The lens is automated and not validated by a person. See `docs/SAFETY-2026-12.md`.
 
 ## Privacy and sharing
 
