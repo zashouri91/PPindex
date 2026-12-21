@@ -20,6 +20,7 @@ import altair as alt
 import action_plan  # Operational Action Plan — "What to Do Next" section (LLM-generated, stored per site)
 import reports as R
 import combined_report as C
+import safety_report as SR   # Safety & Security card (all sites, both rounds)
 import waves
 from reports import (SENT_COLORS, RYG_HEX, SCORE_LABELS, themes_for_item,
                      explode_level, build_priority, exemplars, build_hotspots, build_driver)
@@ -661,10 +662,26 @@ with tab_report:
                                  "text/html", use_container_width=True)
         _safe_pdf_button(_pcol[3], "⬇️ Combined PDF", lambda: R.html_to_pdf(_combined_html(completers_only)),
                          "pulsepoint_portfolio_combined.pdf", key="cmb_pdf")
-        _pv = st.radio("Preview", [f"{_WL} card", "Combined card (Round 1 + Round 2 pooled)"],
+
+        # Safety & Security card: every site across both rounds (the combined data)
+        @st.cache_data(show_spinner=False)
+        def _safety_html(completers_flag):
+            return SR.build_safety_report(C.load_context(completers_flag))
+        _sfy = _safety_html(completers_only)
+        _scol = st.columns(4)
+        _scol[0].download_button("⬇️ Safety & security HTML", _sfy, "pulsepoint_safety_security.html",
+                                 "text/html", use_container_width=True)
+        _safe_pdf_button(_scol[1], "⬇️ Safety & security PDF", lambda: R.html_to_pdf(_safety_html(completers_only)),
+                         "pulsepoint_safety_security.pdf", key="sfy_pdf")
+        _scol[2].caption("Safety & security card: feeling safe (Q12), security-related survey items and safety "
+                         "comments for all 40 sites across both rounds.")
+        _pv = st.radio("Preview", [f"{_WL} card", "Combined card (Round 1 + Round 2 pooled)",
+                                   "Safety & security card (all 40 sites)"],
                        horizontal=True, key="pf_preview", label_visibility="collapsed")
         if _pv.startswith("Combined"):
             _show = _cmb
+        elif _pv.startswith("Safety"):
+            _show = _sfy
     components.html(_show, height=780, scrolling=True)
     st.divider()
 
